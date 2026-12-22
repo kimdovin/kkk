@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>겹 | 취미가 겹치는 사람</title>
+<style>
+:root{
+  --bg:#eef0f6; --surface:#fff; --ink:#1d2140; --muted:#5d6282; --line:#d5d9e8;
+  --me:#3f55d9; --them:#ff7a59; --lap:#7a2f6b; --danger:#b3261e;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:#dde1ee;color:var(--ink);font:16px/1.55 "Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--me);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+#app{max-width:440px;height:100dvh;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;position:relative;overflow:hidden}
+main{flex:1;overflow-y:auto;overflow-x:hidden;padding:20px 20px 28px;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px 10px;min-height:60px}
+header h1{font-size:22px;letter-spacing:-.03em}
+.muted{color:var(--muted);font-size:14px}
+nav{display:flex;border-top:1px solid var(--line);background:var(--surface);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:15px 0;color:var(--muted);font-weight:600}
+nav button[aria-current=page]{color:var(--me);box-shadow:inset 0 3px var(--me)}
+.btn{border:0;border-radius:14px;padding:14px 18px;font-weight:700;background:var(--me);color:#fff;min-height:50px}
+.btn.quiet{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.btn:disabled{opacity:.4;cursor:default}
+.link{border:0;background:none;padding:10px 0;color:var(--muted);text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.link.danger{color:var(--danger)}
+.stack{display:flex;flex-direction:column;gap:22px}
+.field{display:flex;flex-direction:column;gap:8px;border:0;padding:0;margin:0;min-width:0}
+.field>label,.field>legend{font-weight:700;padding:0;margin-bottom:8px}
+.field>label{margin:0}
+input,textarea{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px}
+textarea{resize:none}
+.err{color:var(--danger);font-size:14px;min-height:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:9px 14px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--me);border-color:var(--me);color:#fff;font-weight:600}
+/* overlap mark */
+.mark{display:inline-flex}
+.mark i{width:26px;height:26px;border-radius:50%;background:var(--me)}
+.mark i+i{background:var(--them);margin-left:-11px;mix-blend-mode:multiply}
+/* person card */
+.card{background:var(--surface);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:14px;touch-action:pan-y;user-select:none;-webkit-user-select:none;transition:transform .25s,opacity .25s}
+.card h2{font-size:26px;letter-spacing:-.03em;line-height:1.25}
+.venn{width:100%;display:block}
+.venn text{font-size:12.5px;font-weight:600;text-anchor:middle;fill:#fff}
+.venn .cap{fill:var(--muted);font-weight:500}
+.venn .big{font-size:15px;font-weight:800}
+.card blockquote{margin:0;font-size:17px}
+.acts{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;margin-top:16px}
+.empty{margin:auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px}
+.empty h2{font-size:22px;letter-spacing:-.02em}
+/* chats */
+.row{display:flex;gap:14px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:14px 0;border-bottom:1px solid var(--line)}
+.row div{min-width:0;flex:1}
+.row p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ava{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--them);color:#3b1206;font-weight:800;font-size:18px}
+.msgs{display:flex;flex-direction:column;gap:8px;flex:1}
+.b{max-width:78%;padding:10px 14px;border-radius:18px;background:var(--surface);align-self:flex-start;white-space:pre-wrap}
+.b.me{align-self:flex-end;background:var(--me);color:#fff}
+.b.sys{align-self:center;background:none;color:var(--muted);font-size:14px;text-align:center;max-width:90%}
+.send{display:flex;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
+.send input{flex:1;min-width:0}
+/* dialog */
+dialog{border:0;border-radius:24px;padding:26px 22px;width:min(380px,calc(100vw - 40px));color:var(--ink)}
+dialog::backdrop{background:rgba(29,33,64,.6)}
+dialog .stack{gap:14px}
+dialog h2{font-size:24px;letter-spacing:-.03em;line-height:1.3}
+#toast{position:absolute;left:20px;right:20px;bottom:84px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;opacity:0;pointer-events:none;transition:opacity .2s;font-size:15px}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="head"></header>
+  <main id="main"></main>
+  <form class="send" id="send" hidden><input id="msg" maxlength="300" autocomplete="off" aria-label="메시지" placeholder="메시지 쓰기"><button class="btn">보내기</button></form>
+  <nav id="nav" hidden>
+    <button data-tab="today">오늘</button><button data-tab="chats">대화</button><button data-tab="me">내 프로필</button>
+  </nav>
+  <div id="toast" role="status"></div>
+</div>
+<dialog id="dlg"></dialog>
+<script>
+"use strict";
+/* 프로토타입: 모든 데이터는 이 브라우저에만 저장되고, 등장인물은 전부 가상입니다. */
+const PER_DAY = 3, MIN_AGE = 19, KEY = "gyeop_v1";
+const HOBBIES = ["등산","러닝","클라이밍","수영","캠핑","자전거","독서","글쓰기","영화","전시","필름사진","그림","요리","베이킹","커피","와인","보드게임","게임","악기","공연","뜨개질","식물","여행","고양이"];
+// likes: 내가 좋아요를 눌렀을 때 매칭되는지 (데모용)
+const PEOPLE = [
+  {id:1,name:"서윤",g:"f",y:1997,area:"서울 마포",h:["필름사진","전시","커피","독서"],q:"현상 맡긴 필름 찾으러 가는 날을 제일 좋아해요.",likes:true},
+  {id:2,name:"도현",g:"m",y:1995,area:"서울 성동",h:["클라이밍","캠핑","커피","요리"],q:"볼더링 끝나고 먹는 국밥이 진짜 목적입니다.",likes:true},
+  {id:3,name:"하린",g:"f",y:1999,area:"경기 성남",h:["러닝","베이킹","고양이","영화"],q:"10km 뛰고 와서 스콘 굽는 주말을 보내요.",likes:false},
+  {id:4,name:"준서",g:"m",y:1998,area:"서울 관악",h:["보드게임","게임","독서","고양이"],q:"룰 설명을 3분 안에 끝내는 재주가 있어요.",likes:true},
+  {id:5,name:"지우",g:"f",y:1994,area:"서울 은평",h:["등산","캠핑","와인","식물"],q:"북한산 근처로 이사 온 게 올해 제일 잘한 일이에요.",likes:true},
+  {id:6,name:"민재",g:"m",y:1993,area:"인천 연수",h:["자전거","필름사진","여행","커피"],q:"지도 없이 자전거로 하루 종일 돌아다니곤 해요.",likes:false},
+  {id:7,name:"수아",g:"f",y:1996,area:"서울 송파",h:["보드게임","뜨개질","공연","요리"],q:"목도리 세 개째 뜨는 중인데 줄 사람이 없네요.",likes:true},
+  {id:8,name:"태오",g:"m",y:1996,area:"서울 종로",h:["전시","그림","글쓰기","와인"],q:"전시 보고 나면 꼭 한 줄이라도 적어 둬요.",likes:true},
+  {id:9,name:"예진",g:"f",y:1998,area:"경기 고양",h:["수영","여행","영화","글쓰기"],q:"아침 수영 3년째, 접영은 아직도 어렵습니다.",likes:true},
+  {id:10,name:"현우",g:"m",y:1997,area:"경기 수원",h:["러닝","악기","공연","영화"],q:"직장인 밴드에서 베이스를 치고 있어요.",likes:true},
+  {id:11,name:"나연",g:"f",y:1995,area:"서울 용산",h:["클라이밍","악기","그림","게임"],q:"손이 바쁜 취미만 골라서 하는 것 같아요.",likes:false},
+  {id:12,name:"시훈",g:"m",y:1994,area:"서울 강서",h:["등산","수영","베이킹","식물"],q:"베란다 방울토마토가 드디어 열렸습니다.",likes:true}
+];
+const REPLIES = ["오, 저도 그래요! 언제부터 좋아하셨어요?","재밌네요 ㅎㅎ 더 얘기해 주세요.","혹시 추천해 주실 만한 곳 있어요?","좋아요. 이번 주말엔 뭐 하세요?"];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#"+c.charCodeAt(0)+";");
+const fresh = () => ({me:null, day:0, date:today(), picks:null, seen:[], blocked:[], chats:{}});
+function today(){ const d=new Date(); return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate(); }
+let S = fresh();
+try { const raw = JSON.parse(localStorage.getItem(KEY)); if (raw) S = Object.assign(fresh(), raw); } catch(e) {}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) { toast("이 브라우저에는 저장할 수 없어요. 창을 닫으면 사라져요."); } }
+let view = "today", chatId = null, form = null;
+
+let tt; function toast(t){ $("#toast").textContent=t; $("#toast").classList.add("on"); clearTimeout(tt); tt=setTimeout(()=>$("#toast").classList.remove("on"),2600); }
+const person = id => PEOPLE.find(p => p.id === Number(id));
+const shared = p => p.h.filter(x => S.me.h.includes(x));
+const yy = y => String(y).slice(2)+"년생";
+const MARK = '<span class="mark" aria-hidden="true"><i></i><i></i></span>';
+
+function picks(){
+  if (S.date !== today()) { S.date = today(); S.picks = null; }
+  if (!S.picks) {
+    S.picks = PEOPLE.filter(p => !S.seen.includes(p.id) && !S.blocked.includes(p.id) && (S.me.want==="all" || p.g===S.me.want))
+      .sort((a,b) => shared(b).length - shared(a).length).slice(0,PER_DAY).map(p=>p.id);
+    save();
+  }
+  return S.picks.filter(id => !S.seen.includes(id) && !S.blocked.includes(id));
+}
+
+function venn(p){
+  const both = shared(p), mine = S.me.h.filter(x=>!both.includes(x)), theirs = p.h.filter(x=>!both.includes(x));
+  const col = (list,x,cls="",max=4) => {
+    const l = list.length>max ? [...list.slice(0,max-1), "+"+(list.length-max+1)] : list, step=20;
+    return l.map((t,i)=>`<text class="${cls}" x="${x}" y="${106+(i-(l.length-1)/2)*step}">${esc(t)}</text>`).join("");
+  };
+  return `<svg class="venn" viewBox="0 0 320 206" role="img" aria-label="겹치는 취미: ${both.length?esc(both.join(", ")):"없음"}">
+    <defs><clipPath id="c${p.id}"><circle cx="116" cy="102" r="86"/></clipPath></defs>
+    <circle cx="116" cy="102" r="86" fill="#3f55d9"/><circle cx="204" cy="102" r="86" fill="#c4472a"/>
+    <circle cx="204" cy="102" r="86" fill="#5a1f50" clip-path="url(#c${p.id})"/>
+    ${col(mine,72)}${col(both,160,"big")}${col(theirs,248)}
+    <text class="cap" x="62" y="204">나</text><text class="cap" x="258" y="204">${esc(p.name)}</text></svg>`;
+}
+
+function render(){
+  const inChat = view==="chat";
+  $("#nav").hidden = !S.me || inChat; $("#send").hidden = !inChat;
+  document.querySelectorAll("#nav button").forEach(b => b.dataset.tab===view ? b.setAttribute("aria-current","page") : b.removeAttribute("aria-current"));
+  if (!S.me || view==="edit") return renderForm();
+  ({today:renderToday, chats:renderChats, me:renderMe, chat:renderChat})[view]();
+}
+function go(v){ view=v; form=null; render(); $("#main").scrollTop = v==="chat" ? 1e6 : 0; }
+
+function renderForm(){
+  const first = !S.me;
+  form ??= first ? {name:"",y:"",want:"all",h:[],q:""} : {...S.me, h:[...S.me.h]};
+  $("#nav").hidden = true;
+  $("#head").innerHTML = first ? `<h1>겹</h1>${MARK}` : `<h1>프로필 수정</h1><button class="link" data-act="cancel">취소</button>`;
+  $("#main").innerHTML = `<form id="pf" class="stack" novalidate>
+    ${first?`<div><h2 style="font-size:28px;line-height:1.3;letter-spacing:-.04em">취미가 겹치는 사람을<br>하루 세 명만 만나요</h2></div>`:""}
+    <div class="field"><label for="n">이름 또는 별명</label><input id="n" maxlength="10" value="${esc(form.name)}"></div>
+    <div class="field"><label for="y">태어난 해</label><input id="y" inputmode="numeric" maxlength="4" placeholder="1998" value="${esc(form.y)}"><span class="muted">성인만 이용할 수 있어요.</span></div>
+    <fieldset class="field"><legend>만나고 싶은 사람</legend><div class="chips">${[["f","여성"],["m","남성"],["all","모두"]].map(([v,t])=>`<button type="button" class="chip" data-want="${v}" aria-pressed="${form.want===v}">${t}</button>`).join("")}</div></fieldset>
+    <fieldset class="field"><legend>좋아하는 것 3~6개</legend><div class="chips">${HOBBIES.map(x=>`<button type="button" class="chip" data-hobby="${x}" aria-pressed="${form.h.includes(x)}">${x}</button>`).join("")}</div></fieldset>
+    <div class="field"><label for="q">요즘 가장 즐거운 일</label><textarea id="q" rows="2" maxlength="60" placeholder="예: 퇴근하고 한강까지 뛰는 거요">${esc(form.q)}</textarea></div>
+    <div><p class="err" id="err" role="alert"></p><button class="btn" style="width:100%">${first?"시작하기":"저장하기"}</button></div></form>`;
+}
+function submitForm(){
+  Object.assign(form,{name:$("#n").value.trim(), y:$("#y").value.trim(), q:$("#q").value.trim()});
+  const y = Number(form.y), now = new Date().getFullYear();
+  const bad = !form.name ? "이름을 입력해 주세요." : !/^\d{4}$/.test(form.y)||y<now-100||y>now ? "태어난 해를 네 자리로 입력해 주세요."
+    : now-y<MIN_AGE ? "미성년자는 이용할 수 없어요." : form.h.length<3 ? "좋아하는 것을 3개 이상 골라 주세요." : "";
+  if (bad) { $("#err").textContent = bad; return; }
+  const first = !S.me; S.me = {...form, y};
+  if (!S.picks || !S.picks.some(id=>S.seen.includes(id))) S.picks = null; // 아직 아무도 안 본 날이면 다시 추천
+  save(); go(first?"today":"me");
+}
+
+function renderToday(){
+  const left = picks(), total = S.picks.length;
+  $("#head").innerHTML = `<h1>오늘의 사람</h1><span class="muted">${left.length?`${total-left.length+1} / ${total}`:""}</span>`;
+  if (!left.length) {
+    const more = PEOPLE.some(p=>!S.seen.includes(p.id)&&!S.blocked.includes(p.id)&&(S.me.want==="all"||p.g===S.me.want));
+    $("#main").innerHTML = `<div class="empty">${MARK}<h2>${more?"오늘은 여기까지예요":"모두 만나 봤어요"}</h2>
+      <p class="muted">${more?"내일 새로운 세 사람을 소개할게요.":"프로토타입에 준비된 사람을 전부 봤어요."}</p>
+      ${more?'<button class="btn quiet" data-act="next">내일로 넘기기 (체험용)</button>':'<button class="btn quiet" data-act="again">처음부터 다시 보기</button>'}</div>`;
+    return;
+  }
+  const p = person(left[0]), n = shared(p).length;
+  $("#main").innerHTML = `<article class="card" id="card"><div><h2>${esc(p.name)}</h2><p class="muted">${yy(p.y)}, ${esc(p.area)}</p></div>
+    ${venn(p)}<p class="muted">${n?`취미 ${n}개가 겹쳐요`:"겹치는 취미는 없지만, 새로 배울 게 많아요"}</p>
+    <blockquote>${esc(p.q)}</blockquote></article>
+    <div class="acts"><button class="btn quiet" data-act="pass">넘기기</button><button class="btn" data-act="like">좋아요</button></div>
+    <button class="link" data-act="safety" data-id="${p.id}" style="align-self:center;margin-top:6px">신고 또는 차단</button>`;
+  swipe($("#card"));
+}
+let busy = false;
+function decide(like){
+  const id = picks()[0]; if (!id || busy) return;
+  busy = true;
+  const c = $("#card"); if (c) { c.style.transform=`translateX(${like?120:-120}%) rotate(${like?8:-8}deg)`; c.style.opacity=0; }
+  setTimeout(()=>{
+    busy = false;
+    const p = person(id); S.seen.push(id);
+    const hit = like && p.likes;
+    if (hit) S.chats[id] = {msgs:[], at:Date.now()};
+    save(); render(); $("#main").scrollTop = 0;
+    if (hit) matched(p); else if (like) toast(`${p.name}님에게 좋아요를 보냈어요.`);
+  },220);
+}
+function swipe(el){
+  let x0=null, dx=0;
+  el.onpointerdown = e => { x0=e.clientX; dx=0; el.style.transition="none"; el.setPointerCapture(e.pointerId); };
+  el.onpointermove = e => { if (x0===null) return; dx=e.clientX-x0; el.style.transform=`translateX(${dx}px) rotate(${dx/30}deg)`; };
+  el.onpointerup = el.onpointercancel = e => { if (x0===null) return; x0=null; el.style.transition="";
+    if (e.type==="pointerup" && Math.abs(dx)>90) decide(dx>0); else el.style.transform=""; };
+}
+function dialog(html){ $("#dlg").innerHTML = `<div class="stack">${html}</div>`; $("#dlg").showModal(); }
+function matched(p){
+  const b = shared(p);
+  dialog(`${venn(p)}<h2>${esc(p.name)}님도 좋아요를 눌렀어요</h2><p class="muted">${b.length?`${esc(b[0])} 이야기로 시작해 보세요.`:"서로의 취미를 물어보세요."}</p>
+    <button class="btn" data-act="open" data-id="${p.id}">대화 시작하기</button><button class="btn quiet" data-act="close">계속 둘러보기</button>`);
+}
+
+function renderChats(){
+  $("#head").innerHTML = `<h1>대화</h1>`;
+  const ids = Object.keys(S.chats).sort((a,b)=>S.chats[b].at-S.chats[a].at);
+  $("#main").innerHTML = ids.length ? ids.map(id=>{ const p=person(id), m=S.chats[id].msgs.at(-1);
+    return `<button class="row" data-act="open" data-id="${id}"><span class="ava" aria-hidden="true">${esc(p.name[0])}</span><div><b>${esc(p.name)}</b><p class="muted">${m?esc(m.t):"첫 인사를 건네 보세요"}</p></div></button>`; }).join("")
+    : `<div class="empty">${MARK}<h2>아직 대화가 없어요</h2><p class="muted">서로 좋아요를 누르면 여기서 이야기할 수 있어요.</p><button class="btn" data-tab="today">오늘의 사람 보기</button></div>`;
+}
+function renderChat(){
+  const p = person(chatId), c = S.chats[chatId], b = shared(p);
+  $("#head").innerHTML = `<button class="link" data-tab="chats">뒤로</button><h1>${esc(p.name)}</h1><button class="link" data-act="safety" data-id="${p.id}">신고</button>`;
+  $("#main").innerHTML = `<div class="msgs" aria-live="polite"><p class="b sys">${b.length?`함께 좋아하는 것: ${esc(b.join(", "))}`:"서로 다른 취미를 가졌어요."}<br>연락처나 송금을 요구하면 신고해 주세요.</p>
+    ${c.msgs.map(m=>`<p class="b ${m.me?"me":""}">${esc(m.t)}</p>`).join("")}</div>`;
+}
+function sendMsg(t){
+  const id = chatId, c = S.chats[id], put = (t,me) => { c.msgs.push({t,me}); c.at=Date.now(); save(); if (view==="chat"&&chatId===id) { renderChat(); $("#main").scrollTop=1e6; } else if (view==="chats") render(); };
+  put(t,true);
+  setTimeout(()=>{ if (S.chats[id]===c) put(REPLIES[c.msgs.filter(m=>!m.me).length % REPLIES.length],false); },1100);
+}
+
+function renderMe(){
+  $("#head").innerHTML = `<h1>내 프로필</h1>`;
+  $("#main").innerHTML = `<div class="stack"><div class="card" style="touch-action:auto"><div><h2>${esc(S.me.name)}</h2><p class="muted">${yy(S.me.y)}</p></div>
+    <div class="chips">${S.me.h.map(x=>`<span class="chip">${esc(x)}</span>`).join("")}</div>${S.me.q?`<blockquote>${esc(S.me.q)}</blockquote>`:""}</div>
+    <button class="btn" data-act="edit">프로필 수정</button>
+    <p class="muted">체험용 프로토타입이에요. 소개되는 사람은 모두 가상 인물이고, 입력한 내용은 이 브라우저에만 저장돼요.</p>
+    <button class="link danger" data-act="reset" style="align-self:flex-start">내 데이터 모두 삭제</button></div>`;
+}
+
+const ACT = {
+  like:()=>decide(true), pass:()=>decide(false),
+  next(){ S.picks=null; save(); render(); },
+  again(){ S.seen=Object.keys(S.chats).map(Number); S.picks=null; save(); render(); if(!picks().length) toast("더 소개할 사람이 없어요."); },
+  close(){ $("#dlg").close(); },
+  open(id){ $("#dlg").close(); chatId=id; go("chat"); $("#msg").focus(); },
+  edit:()=>go("edit"), cancel:()=>go("me"),
+  safety(id){ const p=person(id); dialog(`<h2>${esc(p.name)}님을 어떻게 할까요?</h2><p class="muted">차단하면 서로 보이지 않고 대화도 사라져요. 상대에게는 알리지 않아요.</p>
+    <button class="btn" data-act="block" data-id="${id}">차단하기</button><button class="btn" style="background:var(--danger)" data-act="report" data-id="${id}">신고하고 차단하기</button><button class="btn quiet" data-act="close">취소</button>`); },
+  block(id,msg="차단했어요."){ S.blocked.push(Number(id)); delete S.chats[id]; save(); $("#dlg").close(); go(view==="chat"?"chats":view); toast(msg); },
+  report(id){ ACT.block(id,"차단했어요. 체험용이라 신고는 실제로 접수되지 않아요."); },
+  reset(){ dialog(`<h2>모두 삭제할까요?</h2><p class="muted">프로필과 대화가 지워지고 되돌릴 수 없어요.</p><button class="btn" style="background:var(--danger)" data-act="wipe">모두 삭제</button><button class="btn quiet" data-act="close">취소</button>`); },
+  wipe(){ try{localStorage.removeItem(KEY)}catch(e){} S=fresh(); $("#dlg").close(); go("today"); }
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.tab) go(d.tab);
+  else if (d.act) ACT[d.act](d.id);
+  else if (d.want) { form.want=d.want; document.querySelectorAll("[data-want]").forEach(x=>x.setAttribute("aria-pressed",x===b)); }
+  else if (d.hobby) {
+    const i=form.h.indexOf(d.hobby);
+    if (i>=0) form.h.splice(i,1); else if (form.h.length<6) form.h.push(d.hobby); else return toast("6개까지 고를 수 있어요.");
+    b.setAttribute("aria-pressed", i<0);
+  }
+});
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.id==="pf") submitForm();
+  if (e.target.id==="send") { const t=$("#msg").value.trim(); if (t) { $("#msg").value=""; sendMsg(t); } }
+});
+render();
+</script>
+</body>
+</html>
