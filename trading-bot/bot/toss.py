@@ -108,13 +108,16 @@ class Toss:
             return None
         return cal["today"]["date"], cal["previousBusinessDay"]["date"]
 
-    def closes(self, symbol, today, previous, count):
-        """마감된 수정 종가(오래된 순). 직전 거래일 봉이 없으면 빈 목록(신호 보류)."""
+    def history(self, symbol, count):
+        """수정 종가 [(날짜, 종가)], 오래된 순. 장중이면 마지막은 진행 중인 봉이다."""
         page = self.call("GET", "/api/v1/candles", {
-            "symbol": symbol, "interval": "1d", "count": count + 1, "adjusted": "true"},
+            "symbol": symbol, "interval": "1d", "count": count, "adjusted": "true"},
             account=False)
-        done = sorted((c["timestamp"][:10], float(c["closePrice"])) for c in page["candles"]
-                      if c["timestamp"][:10] < today)
+        return sorted((c["timestamp"][:10], float(c["closePrice"])) for c in page["candles"])
+
+    def closes(self, symbol, today, previous, count):
+        """마감된 종가(오래된 순). 직전 거래일 봉이 없으면 빈 목록(신호 보류)."""
+        done = [r for r in self.history(symbol, count + 1) if r[0] < today]
         if not done or done[-1][0] != previous:
             return []
         return [c for _, c in done]

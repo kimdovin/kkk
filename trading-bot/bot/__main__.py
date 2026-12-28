@@ -10,7 +10,9 @@ from .broker import Fill, PaperBroker
 from .config import load
 from .engine import PendingOrder, apply_fill, step
 from .state import State
+from .strategy import want_long
 from .toss import ApiError, Toss
+from .web import Screen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STOP = os.path.join(ROOT, "STOP")
@@ -50,7 +52,7 @@ def lock():
     return s
 
 
-def tick(cfg, toss, state, live):
+def tick(cfg, toss, state, live, log):
     session = toss.session()
     if not session:
         log("주문 가능 시간이 아닙니다 (미국 정규장 시작 ~ 종료 1시간 전)")
@@ -65,25 +67,74 @@ def tick(cfg, toss, state, live):
     step(cfg, state, broker, closes, today, STOP, log=log)
 
 
-def run(cfg, live, loop):
+def refresh(screen, cfg, toss, state):
+    """화면용 시세. 실패해도 매매에는 영향을 주지 않는다."""
+    try:
+        market = {}
+        for s in {*cfg.symbols, *state.data["positions"]}:
+            rows = toss.history(s, 200)
+            market[s] = {"price": toss.price(s), "rows": rows,
+                         "signal": want_long([c for _, c in rows], cfg.fast, cfg.slow)}
+        screen.update(market, state.data)
+    except (ApiError, OSError, ValueError, KeyError) as e:
+        screen.log(f"화면 시세 갱신 실패: {e}")
+
+
+def demo(cfg):
+    """키 없이 화면을 미리 본다. 가격은 전부 임의로 만든 값이다."""
+    import random
+    import tempfile
+    from datetime import date, timedelta
+    with tempfile.TemporaryDirectory() as tmp:
+        stop, state = os.path.join(tmp, "STOP"), State(os.path.join(tmp, "demo.json"))
+        one, rng = replace(cfg, symbols=cfg.symbols[:1]), random.Random(4)
+        symbol, rows, price, day = one.symbols[0], [], 500.0, date(2025, 1, 1)
+        screen = Screen(one, "demo", stop)
+        log(f"예시 화면: {screen.url}  (끄기: Ctrl+C)")
+        screen.open()
+        while True:
+            day += timedelta(days=3 if day.weekday() == 4 else 1)
+            drift = 0.004 if len(rows) // 45 % 2 else -0.003
+            price *= 1 + rng.gauss(drift, 0.009)
+            if len(rows) >= one.slow + 60:
+                step(one, state, PaperBroker({symbol: price}, one), {symbol: [c for _, c in rows]},
+                     day.isoformat(), stop, log=screen.log, stamp=day.isoformat())
+            rows.append((day.isoformat(), price))
+            if len(rows) <= one.slow + 60:
+                continue
+            screen.update({symbol: {"price": price, "rows": rows[-200:],
+                                    "signal": want_long([c for _, c in rows], one.fast, one.slow)}},
+                          state.data)
+            time.sleep(1)
+
+
+def run(cfg, live, loop, show):
     guard = lock()  # noqa: F841 - 종료할 때까지 잡고 있어야 한다
     toss = connect()
     state = State(path("live" if live else "paper"))
     log(f"{'*** 실거래 ***' if live else '모의매매'} {', '.join(cfg.symbols)} | 1회 ${cfg.order_usd}"
         f" | 총 ${cfg.max_total_usd} | 일일 손실 한도 ${cfg.max_daily_loss_usd}")
+    screen = None
+    if loop and show:
+        screen = Screen(cfg, "live" if live else "paper", STOP)
+        log(f"화면: {screen.url}")
+        screen.open()
     while True:
+        say = screen.log if screen else log
         try:
-            tick(cfg, toss, state, live)
+            tick(cfg, toss, state, live, say)
         except PendingOrder as e:
             if not loop or not (state.data["pending"] or {}).get("order_id"):
                 sys.exit(f"{e}\n토스 앱에서 확인한 뒤 resolve 명령으로 정리하세요")
-            log(e)
+            say(str(e))
         except (ApiError, OSError) as e:
-            log(f"통신 오류: {e}")
+            say(f"통신 오류: {e}")
             if not loop:
                 sys.exit(1)
         if not loop:
             return
+        if screen:
+            refresh(screen, cfg, toss, state)
         time.sleep(60)
 
 
@@ -132,6 +183,8 @@ def main():
     c = sub.add_parser("run", help="실시간 시세로 매매. 기본은 모의매매")
     c.add_argument("--live", action="store_true", help="실제 돈으로 주문")
     c.add_argument("--loop", action="store_true", help="1분마다 계속 점검")
+    c.add_argument("--no-screen", action="store_true", help="브라우저 화면을 띄우지 않음")
+    sub.add_parser("demo", help="키 없이 예시 데이터로 화면 미리 보기")
     c = sub.add_parser("resolve", help="결과를 모르는 실거래 주문을 직접 정리")
     g = c.add_mutually_exclusive_group(required=True)
     g.add_argument("--not-placed", action="store_true", help="토스 앱에서 주문이 없음을 확인함")
@@ -151,7 +204,9 @@ def main():
             print(s, toss.price(s))
         print("지금 주문 가능:", "예" if toss.session() else "아니오")
     elif a.cmd == "run":
-        run(cfg, a.live, a.loop)
+        run(cfg, a.live, a.loop, not a.no_screen)
+    elif a.cmd == "demo":
+        demo(cfg)
     else:
         resolve(a)
 

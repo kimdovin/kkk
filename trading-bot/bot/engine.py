@@ -1,8 +1,12 @@
 import os
+import time
 import uuid
 
 from .broker import OrderRejected
 from .strategy import want_long
+
+
+KOREAN = {"buy": "매수", "sell": "매도"}
 
 
 class PendingOrder(RuntimeError):
@@ -13,7 +17,7 @@ def apply_fill(state, fill):
     """진행 중이던 주문의 체결 결과를 장부에 반영한다."""
     d = state.data
     side, symbol = d["pending"]["side"], d["pending"]["symbol"]
-    pos = d["positions"]
+    pos, before = d["positions"], d["realized"]
     if side == "buy" and fill.qty > 0:
         pos[symbol] = {"qty": fill.qty, "cost": fill.qty * fill.price + fill.fee}
     elif side == "buy":
@@ -27,6 +31,11 @@ def apply_fill(state, fill):
         else:
             p["qty"] -= fill.qty
             p["cost"] *= 1 - part
+    if fill.qty > 0:
+        d["trades"].append({"time": d["pending"].get("time"), "side": side, "symbol": symbol,
+                            "qty": fill.qty, "price": fill.price, "fee": fill.fee,
+                            "reason": d["pending"].get("reason", ""),
+                            "profit": d["realized"] - before if side == "sell" else None})
     d["pending"] = None
     state.save()
 
@@ -40,15 +49,15 @@ def settle(state, broker, log):
     if fill is None:
         raise PendingOrder(f"결과가 확인되지 않은 주문: {p}. 확인 전에는 새 주문을 내지 않습니다")
     apply_fill(state, fill)
-    log(f"{p['side']} {p['symbol']} {fill.qty:.6f}주 @ ${fill.price:.2f}")
+    log(f"{KOREAN[p['side']]} {p['symbol']} {fill.qty:.6f}주 @ ${fill.price:.2f}")
 
 
-def step(cfg, state, broker, closes, day, stop_file, log=print):
+def step(cfg, state, broker, closes, day, stop_file, log=print, stamp=None):
     """한 번 점검한다. closes는 '마감된' 일봉 종가만, day는 미국 현지 거래일."""
     settle(state, broker, log)
     d = state.data
     if os.path.exists(stop_file):
-        log("STOP 파일이 있어 모든 주문을 중지합니다")
+        log("멈춤 상태라 주문하지 않습니다")
         return
     pos = d["positions"]
     prices = {s: broker.price(s) for s in {*cfg.symbols, *pos}}
@@ -63,10 +72,13 @@ def step(cfg, state, broker, closes, day, stop_file, log=print):
         d["day"], d["day_start"], d["no_buy"] = day, d["last_pnl"], []
         state.save()
 
-    def order(side, symbol, amount):
+    def order(side, symbol, amount, reason):
+        if os.path.exists(stop_file):  # 점검 도중 멈춤을 눌러도 다음 주문부터 막는다
+            return
         client_id = uuid.uuid4().hex
         # 전송 전에 저장: 응답을 못 받아도 재실행 때 중복 주문하지 않는다.
-        d["pending"] = {"id": client_id, "side": side, "symbol": symbol, "amount": amount}
+        d["pending"] = {"id": client_id, "side": side, "symbol": symbol, "amount": amount,
+                        "reason": reason, "time": stamp or time.strftime("%Y-%m-%d %H:%M:%S")}
         state.save()
         try:
             d["pending"]["order_id"] = broker.submit(side, symbol, amount, client_id)
@@ -75,7 +87,7 @@ def step(cfg, state, broker, closes, day, stop_file, log=print):
             if side == "buy":
                 d["no_buy"].append(symbol)  # 거부된 매수는 오늘 다시 시도하지 않는다
             state.save()
-            log(f"{side} {symbol} 거부됨: {e}")
+            log(f"{KOREAN[side]} {symbol} 거부됨: {e}")
             return
         state.save()
         settle(state, broker, log)
@@ -88,7 +100,7 @@ def step(cfg, state, broker, closes, day, stop_file, log=print):
         if stop or signals[s] is False:
             if stop and s not in d["stopped"]:
                 d["stopped"].append(s)
-            order("sell", s, pos[s]["qty"])
+            order("sell", s, pos[s]["qty"], "손절" if stop else "매도 신호")
     d["stopped"] = [s for s in d["stopped"] if signals.get(s) is not False]
     state.save()
 
@@ -101,7 +113,7 @@ def step(cfg, state, broker, closes, day, stop_file, log=print):
         if sum(p["cost"] for p in pos.values()) + cfg.order_usd > cfg.max_total_usd + 1e-9:
             log(f"총 투자 한도 때문에 {s} 매수를 건너뜁니다")
             continue
-        order("buy", s, cfg.order_usd)
+        order("buy", s, cfg.order_usd, "매수 신호")
     d["last_pnl"] = pnl()
     state.save()
-    log(f"봇 누적 손익 ${pnl():.2f}, 보유 {sorted(pos) or '없음'}")
+    log(f"봇 누적 손익 ${pnl():.2f}, 보유 {', '.join(sorted(pos)) or '없음'}")
