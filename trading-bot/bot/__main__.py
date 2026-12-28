@@ -1,4 +1,5 @@
 import argparse
+import itertools
 import os
 import socket
 import sys
@@ -87,24 +88,29 @@ def demo(cfg):
     from datetime import date, timedelta
     with tempfile.TemporaryDirectory() as tmp:
         stop, state = os.path.join(tmp, "STOP"), State(os.path.join(tmp, "demo.json"))
-        one, rng = replace(cfg, symbols=cfg.symbols[:1]), random.Random(4)
-        symbol, rows, price, day = one.symbols[0], [], 500.0, date(2025, 1, 1)
-        screen = Screen(one, "demo", stop)
-        log(f"예시 화면: {screen.url}  (끄기: Ctrl+C)")
-        screen.open()
-        while True:
+        rng, day = random.Random(4), date(2025, 1, 1)
+        rows = {s: [] for s in cfg.symbols}
+        prices = {s: rng.uniform(150, 500) for s in cfg.symbols}
+        screen, warmup = Screen(cfg, "demo", stop), cfg.slow + 160
+        for i in itertools.count():
             day += timedelta(days=3 if day.weekday() == 4 else 1)
-            drift = 0.004 if len(rows) // 45 % 2 else -0.003
-            price *= 1 + rng.gauss(drift, 0.009)
-            if len(rows) >= one.slow + 60:
-                step(one, state, PaperBroker({symbol: price}, one), {symbol: [c for _, c in rows]},
-                     day.isoformat(), stop, log=screen.log, stamp=day.isoformat())
-            rows.append((day.isoformat(), price))
-            if len(rows) <= one.slow + 60:
+            for n, s in enumerate(cfg.symbols):
+                drift = 0.004 if (i + n * 23) // 45 % 2 else -0.003
+                prices[s] *= 1 + rng.gauss(drift, 0.012)
+            if i >= cfg.slow + 60:
+                step(cfg, state, PaperBroker(dict(prices), cfg),
+                     {s: [c for _, c in r] for s, r in rows.items()}, day.isoformat(), stop,
+                     log=screen.log if i > warmup else lambda m: None, stamp=day.isoformat())
+            for s in cfg.symbols:
+                rows[s].append((day.isoformat(), prices[s]))
+            if i < warmup:
                 continue
-            screen.update({symbol: {"price": price, "rows": rows[-200:],
-                                    "signal": want_long([c for _, c in rows], one.fast, one.slow)}},
-                          state.data)
+            screen.update({s: {"price": prices[s], "rows": r[-200:],
+                               "signal": want_long([c for _, c in r], cfg.fast, cfg.slow)}
+                           for s, r in rows.items()}, state.data)
+            if i == warmup:
+                log(f"예시 화면: {screen.url}  (끄기: Ctrl+C)")
+                screen.open()
             time.sleep(1)
 
 

@@ -15,7 +15,7 @@ class ScreenTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.stop = os.path.join(tmp.name, "STOP")
-        self.screen = Screen(Config(("SPY",), 2, 3, 20, 50, 5, 10, 0, 0), "paper", self.stop, port=0)
+        self.screen = Screen(Config(("SPY",), 2, 3, 20, 50, 5, 10, 20, 0, 0), "paper", self.stop, port=0)
         self.addCleanup(self.screen.server.server_close)
         self.addCleanup(self.screen.server.shutdown)
         self.state = State(os.path.join(tmp.name, "s.json")).data
@@ -45,7 +45,8 @@ class ScreenTest(unittest.TestCase):
         rows = [(f"2026-01-0{i}", float(i)) for i in range(1, 5)]
         self.screen.update({"SPY": {"price": 12.0, "rows": rows, "signal": True}}, self.state)
         d = json.loads(self.ask("/api/status")[1])
-        self.assertEqual((d["total"], d["unrealized"], d["symbols"][0]["held"]["stop"]), (5, 4, 9))
+        self.assertEqual((d["total"], d["unrealized"], d["symbols"][0]["held"]["stop"],
+                          d["symbols"][0]["held"]["take"], d["symbols"][0]["status"]), (5, 4, 9, 12, "보유 중"))
         self.assertEqual(d["symbols"][0]["fast"], [None, 1.5, 2.5, 3.5])
 
 

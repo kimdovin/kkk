@@ -9,7 +9,7 @@ from bot.config import Config
 from bot.engine import PendingOrder, step
 from bot.state import State
 
-CFG = Config(("A", "B"), 2, 3, 20, 30, 5, 10, 0, 0)
+CFG = Config(("A", "B"), 2, 3, 20, 30, 5, 10, 50, 0, 0)
 UP, DOWN = [1, 2, 3], [3, 2, 1]
 
 
@@ -57,6 +57,18 @@ class EngineTest(unittest.TestCase):
         self.go(7, 10, UP, UP, "d2")
         self.assertEqual(self.held(), ["B"])
 
+    def test_take_profit_then_waits(self):
+        self.go(10, 10, UP, DOWN)
+        self.go(15, 10, UP, DOWN)
+        self.assertEqual(self.held(), [])
+        self.assertEqual(self.state.data["trades"][-1]["reason"], "상한선 익절")
+        self.go(15, 10, UP, DOWN, "d2")
+        self.assertEqual(self.held(), [])
+
+    def test_strongest_trend_first(self):
+        self.go(10, 10, UP, [1, 2, 9])
+        self.assertEqual(self.held(), ["B"])
+
     def test_stop_file(self):
         open(self.stop, "w").close()
         self.go(10, 10, UP, UP)
@@ -84,6 +96,11 @@ class BacktestTest(unittest.TestCase):
                 for i, (o, c) in enumerate([(1, 1), (2, 2), (3, 3), (10, 11)])]
         self.assertAlmostEqual(run(bars, CFG)["전략 수익률"], 0.1)
         self.assertLess(run(bars, replace(CFG, fee_pct=1))["전략 수익률"], 0.1)
+
+    def test_take_profit_fills_at_line(self):
+        bars = [Bar("0", 1, 1, 1, 1), Bar("1", 2, 2, 2, 2), Bar("2", 3, 3, 3, 3),
+                Bar("3", 10, 20, 10, 18)]
+        self.assertAlmostEqual(run(bars, CFG)["전략 수익률"], 0.5)
 
     def test_gap_stop_fills_at_open(self):
         bars = [Bar("0", 1, 1, 1, 1), Bar("1", 2, 2, 2, 2), Bar("2", 3, 3, 3, 3),

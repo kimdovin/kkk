@@ -10,6 +10,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screen.html")
 
 
+NAMES = {"NVDA": "엔비디아", "AAPL": "애플", "MSFT": "마이크로소프트", "GOOGL": "구글", "AMZN": "아마존",
+         "TSLA": "테슬라", "META": "메타", "NFLX": "넷플릭스", "AMD": "AMD", "SPY": "S&P 500 ETF",
+         "QQQ": "나스닥 100 ETF"}
+
+
 def averages(values, n):
     return [sum(values[i - n + 1:i + 1]) / n if i >= n - 1 else None for i in range(len(values))]
 
@@ -20,7 +25,7 @@ class Screen:
         self.messages = deque(maxlen=50)
         self.data = {"mode": mode, "updated": None, "symbols": [], "trades": [],
                      "limits": {"order": cfg.order_usd, "total": cfg.max_total_usd,
-                                "daily": cfg.max_daily_loss_usd, "stop": cfg.stop_loss_pct,
+                                "daily": cfg.max_daily_loss_usd, "stop": cfg.stop_loss_pct, "take": cfg.take_profit_pct,
                                 "fast": cfg.fast, "slow": cfg.slow}}
         screen = self
 
@@ -90,6 +95,24 @@ class Screen:
     def snapshot(self):
         return {**self.data, "stopped": os.path.exists(self.stop_file), "log": list(self.messages)}
 
+    def status(self, x, state, invested, today):
+        """지금 왜 들고 있는지, 또는 왜 안 사고 있는지."""
+        if x["held"]:
+            return "보유 중"
+        if x["signal"] is None:
+            return "데이터 부족"
+        if not x["signal"]:
+            return "하락 추세라 안 삼"
+        if x["symbol"] in state["stopped"]:
+            return "손절·익절 후 쉬는 중"
+        if x["symbol"] in state["no_buy"]:
+            return "오늘 매수 거부됨"
+        if today <= -self.cfg.max_daily_loss_usd:
+            return "하루 손실 한도로 대기"
+        if invested + self.cfg.order_usd > self.cfg.max_total_usd + 1e-9:
+            return "상승 추세, 투자 한도로 대기"
+        return "상승 추세, 매수 대기"
+
     def update(self, market, state):
         symbols, unrealized, invested = [], 0.0, 0.0
         for s, m in sorted(market.items()):
@@ -100,14 +123,18 @@ class Screen:
                 value = pos["qty"] * m["price"]
                 held = {"qty": pos["qty"], "cost": pos["cost"], "value": value,
                         "average": pos["cost"] / pos["qty"], "profit": value - pos["cost"],
-                        "stop": pos["cost"] / pos["qty"] * (1 - self.cfg.stop_loss_pct / 100)}
+                        "stop": pos["cost"] / pos["qty"] * (1 - self.cfg.stop_loss_pct / 100),
+                        "take": pos["cost"] / pos["qty"] * (1 + self.cfg.take_profit_pct / 100)}
                 unrealized += held["profit"]
                 invested += pos["cost"]
-            symbols.append({"symbol": s, "price": m["price"], "signal": m["signal"], "held": held,
+            symbols.append({"symbol": s, "name": NAMES.get(s, s), "price": m["price"], "signal": m["signal"], "held": held,
                             "dates": [d for d, _ in m["rows"]][-120:], "close": closes[-120:],
                             "fast": averages(closes, self.cfg.fast)[-120:],
                             "slow": averages(closes, self.cfg.slow)[-120:]})
         total = state["realized"] + unrealized
+        for x in symbols:
+            x["status"] = self.status(x, state, invested, total - state["day_start"])
+        symbols.sort(key=lambda x: (x["held"] is None, not x["signal"]))
         self.data = {**self.data, "updated": time.time(), "symbols": symbols, "invested": invested,
                      "total": total, "realized": state["realized"], "unrealized": unrealized,
                      "today": total - state["day_start"], "trades": state["trades"][-100:][::-1],

@@ -58,6 +58,10 @@ def run(bars, cfg):
             if bar.low <= stop:
                 sell(min(bar.open, stop))  # 갭 하락이면 시가에 체결
                 stopped = True  # 추세가 꺾였다 되살아날 때까지 재진입 금지
+            elif bar.high >= entry * (1 + cfg.take_profit_pct / 100):
+                # 같은 날 둘 다 닿으면 순서를 알 수 없으므로 불리한 손절로 계산한다
+                sell(max(bar.open, entry * (1 + cfg.take_profit_pct / 100)))
+                stopped = True
         equity = cash + qty * bar.close
         peak = max(peak, equity)
         drawdown = max(drawdown, 1 - equity / peak)

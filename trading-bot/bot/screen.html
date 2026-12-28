@@ -16,39 +16,42 @@ h1{font-size:20px;margin:0}h2{font-size:16px;margin:0}.sub{color:var(--sub);font
 .facts{display:flex;flex-wrap:wrap;gap:4px 24px;margin:8px 0}.facts span span{color:var(--sub);margin-right:6px}
 button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 18px;cursor:pointer;background:#c93233;color:#fff}button.go{background:#2370cd}
 button:focus-visible,summary:focus-visible,svg:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
-.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--sub)}.legend i{display:inline-block;width:16px;height:2px;vertical-align:middle;margin-right:6px}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px}
+.tabs button{background:var(--card);color:var(--ink);text-align:left;font-weight:400;padding:12px;border:2px solid transparent;border-radius:12px}.tabs button[aria-pressed=true]{border-color:var(--c1)}
+.tabs b,.tabs span{display:block}.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--sub)}.legend i{display:inline-block;width:16px;height:2px;vertical-align:middle;margin-right:6px}
 .plot{position:relative}svg{display:block;width:100%;height:280px}svg text{fill:var(--sub);font-size:12px}
 .tip{position:absolute;top:8px;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;white-space:nowrap}
 .scroll{overflow:auto;max-height:320px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}th{color:var(--sub);font-weight:500}th:first-child,td:first-child,.l{text-align:left}
 summary{cursor:pointer;color:var(--sub);font-size:13px;margin-top:8px}
 </style></head><body><main>
 <header><div><h1 id="title">자동매매 봇</h1><div class="sub" id="updated">불러오는 중</div></div><button id="toggle" hidden></button></header>
-<div id="banners" role="status"></div><section class="tiles" id="tiles"></section><div id="symbols" style="display:grid;gap:16px"></div>
-<section class="card"><h2>매매 기록</h2><div class="scroll" id="trades"></div></section>
+<div id="banners" role="status"></div><section class="tiles" id="tiles"></section><nav class="tabs" id="tabs" aria-label="종목 선택"></nav><div id="symbols"></div>
+<section class="card"><h2 id="tradesTitle">매매 기록</h2><div class="scroll" id="trades"></div></section>
 <section class="card"><h2>봇이 한 일</h2><div class="scroll" id="log"></div></section>
 </main><script>
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const usd=v=>v==null?'-':(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const pm=v=>v==null?'-':(v>=.005?'+':'')+usd(Math.abs(v)<.005?0:v);
-let last=null,hover={},open=new Set();
+let last=null,pick=null,hover={},open=new Set();
 function chart(s,L){
   const box=$('plot-'+s.symbol),W=box.clientWidth,H=280,l=8,r=64,t=12,b=26,n=s.close.length;if(n<2||!W)return;
-  const vals=[...s.close,...s.fast,...s.slow].filter(v=>v!=null);if(s.held)vals.push(s.held.stop);
+  const vals=[...s.close,...s.fast,...s.slow].filter(v=>v!=null);if(s.held)vals.push(s.held.stop,s.held.take);
   let lo=Math.min(...vals),hi=Math.max(...vals);const raw=(hi-lo||1)/4,p=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].find(k=>k*p>=raw)*p;
   lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;
   const x=i=>l+i*(W-l-r)/(n-1),y=v=>t+(hi-v)*(H-t-b)/(hi-lo);let g='';
   for(let v=lo;v<=hi+st/2;v+=st)g+=`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${W-r+8}" y="${y(v)+4}">$${+v.toFixed(2)}</text>`;
   [0,Math.floor(n/2),n-1].forEach((i,k)=>g+=`<text x="${x(i)}" y="${H-6}" text-anchor="${['start','middle','end'][k]}">${esc(s.dates[i])}</text>`);
-  if(s.held)g+=`<line x1="${l}" x2="${W-r}" y1="${y(s.held.stop)}" y2="${y(s.held.stop)}" stroke="var(--sub)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  const edge=(v,name,dy)=>[`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--sub)" stroke-width="1.5" stroke-dasharray="6 4"/>`,`<text x="${l+4}" y="${y(v)+dy}" style="fill:var(--ink);stroke:var(--card);stroke-width:4px;paint-order:stroke">${name} ${usd(v)}</text>`];
+  const edges=s.held?[edge(s.held.take,'상한선',16),edge(s.held.stop,'하한선',-7)]:[];g+=edges.map(e=>e[0]).join('');
   const path=(a,c)=>{let d='',m='M';a.forEach((v,i)=>{if(v!=null){d+=m+x(i).toFixed(1)+' '+y(v).toFixed(1);m='L'}});return`<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`};
   g+=path(s.slow,'var(--c3)')+path(s.fast,'var(--c2)')+path(s.close,'var(--c1)');
-  g+=`<circle cx="${x(n-1)}" cy="${y(s.close[n-1])}" r="4" fill="var(--c1)" stroke="var(--card)" stroke-width="2"/><g class="h"></g>`;
+  g+=`<circle cx="${x(n-1)}" cy="${y(s.close[n-1])}" r="4" fill="var(--c1)" stroke="var(--card)" stroke-width="2"/>${edges.map(e=>e[1]).join('')}<g class="h"></g>`;
   box.innerHTML=`<svg tabindex="0" role="img" aria-label="${esc(s.symbol)} 종가와 이동평균. 좌우 화살표로 날짜 이동">${g}</svg><div class="tip" hidden></div>`;
   const svg=box.firstChild,tip=box.lastChild,show=i=>{
     hover[s.symbol]=i;if(i==null){svg.querySelector('.h').innerHTML='';tip.hidden=true;return}
     i=Math.max(0,Math.min(n-1,i));hover[s.symbol]=i;
     svg.querySelector('.h').innerHTML=`<line x1="${x(i)}" x2="${x(i)}" y1="${t}" y2="${H-b}" stroke="var(--sub)"/><circle cx="${x(i)}" cy="${y(s.close[i])}" r="4" fill="var(--c1)" stroke="var(--card)" stroke-width="2"/>`;
-    tip.hidden=false;tip.innerHTML=`${esc(s.dates[i])}<br>종가 <b>${usd(s.close[i])}</b><br>${L.fast}일 평균 ${usd(s.fast[i])}<br>${L.slow}일 평균 ${usd(s.slow[i])}`+(s.held?`<br>손절 기준 ${usd(s.held.stop)}`:'');
+    tip.hidden=false;tip.innerHTML=`${esc(s.dates[i])}<br>종가 <b>${usd(s.close[i])}</b><br>${L.fast}일 평균 ${usd(s.fast[i])}<br>${L.slow}일 평균 ${usd(s.slow[i])}`+(s.held?`<br>상한선 ${usd(s.held.take)}<br>하한선 ${usd(s.held.stop)}`:'');
     const w=tip.offsetWidth;tip.style.left=(x(i)+12+w>W?Math.max(0,x(i)-w-12):x(i)+12)+'px'};
   svg.onpointermove=e=>show(Math.round((e.clientX-svg.getBoundingClientRect().left-l)*(n-1)/(W-l-r)));svg.onpointerleave=()=>show(null);
   svg.onkeydown=e=>{if(e.key=='ArrowLeft'||e.key=='ArrowRight'){e.preventDefault();show((hover[s.symbol]??n-1)+(e.key=='ArrowLeft'?-1:1))}if(e.key=='Escape')show(null)};
@@ -61,27 +64,33 @@ function render(d){
   const B=[];
   if(d.mode=='demo')B.push(['','예시입니다. 가격과 매매가 모두 임의로 만든 값이며 1초에 하루씩 지나갑니다.']);
   if(d.mode=='live')B.push(['bad','실제 돈으로 주문합니다.']);
-  if(d.stopped)B.push(['bad','멈춤 상태입니다. 매수, 매도, 손절을 모두 하지 않습니다.']);
+  if(d.stopped)B.push(['bad','멈춤 상태입니다. 매수, 매도, 손절, 익절을 모두 하지 않습니다.']);
   if(d.pending)B.push(['bad','결과를 확인하지 못한 주문이 있습니다. 토스 앱의 주문 내역을 확인하세요.']);
   if(d.updated&&Date.now()/1000-d.updated>240)B.push(['bad','시세가 4분 넘게 갱신되지 않았습니다. 아래 기록을 확인하세요.']);
   $('banners').innerHTML=B.map(([c,t])=>`<div class="banner ${c}" style="margin-bottom:8px">⚠ ${t}</div>`).join('');
   const b=$('toggle');b.hidden=false;b.textContent=d.stopped?'다시 시작':'모든 주문 멈춤';b.className=d.stopped?'go':'';
   if(d.updated)$('tiles').innerHTML=[['누적 손익',pm(d.total),`실현 ${pm(d.realized)} · 평가 ${pm(d.unrealized)}`],['오늘 손익',pm(d.today),`-${usd(L.daily)}이면 신규 매수 중단`],['투자 중',usd(d.invested),`한도 ${usd(L.total)}`]]
     .map(([a,v,c])=>`<div class="card"><span class="sub">${a}</span><b>${v}</b><span class="sub">${c}</span></div>`).join('');
-  $('symbols').innerHTML=d.symbols.map(s=>{const h=s.held,sig=s.signal==null?'데이터 부족':s.signal?'▲ 매수 신호':'▼ 매도 신호',k=s.symbol;
-    return`<section class="card"><div class="row"><h2>${esc(k)} ${usd(s.price)}</h2><span>${sig} <span class="sub">(최근 종가 기준)</span></span></div>
-    <div class="facts">${h?`<span><span>보유</span>${h.qty.toFixed(6)}주</span><span><span>평균 매수가</span>${usd(h.average)}</span><span><span>평가금액</span>${usd(h.value)}</span><span><span>평가손익</span>${pm(h.profit)} (${(h.profit/h.cost*100).toFixed(1)}%)</span>`:'<span class="sub">봇이 보유한 주식 없음</span>'}</div>
-    <div class="legend"><span><i style="background:var(--c1)"></i>종가</span><span><i style="background:var(--c2)"></i>${L.fast}일 평균</span><span><i style="background:var(--c3)"></i>${L.slow}일 평균</span>${h?`<span><i style="height:0;background:none;border-top:2px dashed var(--sub)"></i>손절 기준 ${usd(h.stop)}</span>`:''}</div>
+  if(!d.symbols.some(s=>s.symbol==pick))pick=d.symbols[0]?.symbol??null;
+  const tabs=$('tabs');d.symbols.forEach((s,i)=>{let e=tabs.querySelector(`[data-k="${s.symbol}"]`);if(!e){e=document.createElement('button');e.dataset.k=s.symbol;e.onclick=()=>{pick=e.dataset.k;hover={};render(last)}}
+    e.setAttribute('aria-pressed',s.symbol==pick);e.innerHTML=`<b>${esc(s.name)}</b><span class="sub">${esc(s.symbol)} · ${usd(s.price)}</span><span>${s.held?pm(s.held.profit):'-'}</span><span class="sub">${s.held?'● ':''}${esc(s.status)}</span>`;if(tabs.children[i]!==e)tabs.insertBefore(e,tabs.children[i]||null)});
+  while(tabs.children.length>d.symbols.length)tabs.lastChild.remove();
+  const shown=d.symbols.filter(s=>s.symbol==pick);
+  $('symbols').innerHTML=shown.map(s=>{const h=s.held,sig=s.signal==null?'데이터 부족':s.signal?'▲ 매수 신호':'▼ 매도 신호',k=s.symbol;
+    return`<section class="card"><div class="row"><h2>${esc(s.name)} ${esc(k)} ${usd(s.price)}</h2><span>${sig} <span class="sub">(최근 종가 기준)</span></span></div>
+    <div class="facts">${h?`<span><span>보유</span>${h.qty.toFixed(6)}주</span><span><span>평균 매수가</span>${usd(h.average)}</span><span><span>평가금액</span>${usd(h.value)}</span><span><span>평가손익</span>${pm(h.profit)} (${(h.profit/h.cost*100).toFixed(1)}%)</span>`:`<span>${esc(s.status)}</span><span class="sub">지금 산다면 상한선 약 ${usd(s.price*(1+L.take/100))}, 하한선 약 ${usd(s.price*(1-L.stop/100))}</span>`}</div>
+    <div class="legend"><span><i style="background:var(--c1)"></i>종가</span><span><i style="background:var(--c2)"></i>${L.fast}일 평균</span><span><i style="background:var(--c3)"></i>${L.slow}일 평균</span>${h?`<span><i style="height:0;background:none;border-top:2px dashed var(--sub)"></i>상한선 +${L.take}% / 하한선 -${L.stop}%</span>`:''}</div>
     <div class="plot" id="plot-${esc(k)}"></div><details data-k="${esc(k)}" ${open.has(k)?'open':''}><summary>표로 보기</summary><div class="scroll"><table><tr><th>날짜<th>종가<th>${L.fast}일 평균<th>${L.slow}일 평균</tr>${s.dates.map((x,i)=>`<tr><td>${esc(x)}<td>${usd(s.close[i])}<td>${usd(s.fast[i])}<td>${usd(s.slow[i])}</tr>`).reverse().join('')}</table></div></details></section>`}).join('');
   document.querySelectorAll('details').forEach(e=>e.ontoggle=()=>e.open?open.add(e.dataset.k):open.delete(e.dataset.k));
-  d.symbols.forEach(s=>chart(s,L));if(focused)$(focused)?.querySelector('svg')?.focus({preventScroll:true});
-  $('trades').innerHTML=d.trades.length?`<table><tr><th>시각<th class="l">구분<th class="l">종목<th class="l">이유<th>수량<th>가격<th>금액<th>실현 손익</tr>${d.trades.map(t=>`<tr><td>${esc(t.time)}<td class="l">${t.side=='buy'?'매수':'매도'}<td class="l">${esc(t.symbol)}<td class="l">${esc(t.reason)}<td>${t.qty.toFixed(6)}<td>${usd(t.price)}<td>${usd(t.qty*t.price)}<td>${pm(t.profit)}</tr>`).join('')}</table>`:'<p class="sub">아직 매매가 없습니다.</p>';
+  shown.forEach(s=>chart(s,L));if(focused)$(focused)?.querySelector('svg')?.focus({preventScroll:true});
+  const T=d.trades.filter(t=>t.symbol==pick);$('tradesTitle').textContent=(shown[0]?.name??'')+' 매매 기록';
+  $('trades').innerHTML=T.length?`<table><tr><th>시각<th class="l">구분<th class="l">종목<th class="l">이유<th>수량<th>가격<th>금액<th>실현 손익</tr>${T.map(t=>`<tr><td>${esc(t.time)}<td class="l">${t.side=='buy'?'매수':'매도'}<td class="l">${esc(t.symbol)}<td class="l">${esc(t.reason)}<td>${t.qty.toFixed(6)}<td>${usd(t.price)}<td>${usd(t.qty*t.price)}<td>${pm(t.profit)}</tr>`).join('')}</table>`:'<p class="sub">아직 매매가 없습니다.</p>';
   $('log').innerHTML=d.log.length?`<table>${d.log.map(m=>`<tr><td style="width:1%">${esc(m.time)}<td class="l" style="white-space:normal">${esc(m.text)}</tr>`).join('')}</table>`:'<p class="sub">아직 기록이 없습니다.</p>';
 }
 async function load(){try{const r=await fetch('/api/status',{signal:AbortSignal.timeout(5000)});if(!r.ok)throw 0;const j=await r.json(),k=JSON.stringify(j);if(k!==load.k||Date.now()-load.t>30000){load.k=k;load.t=Date.now();last=j;render(j)}}
 catch(e){load.k=null;$('toggle').hidden=true;$('banners').innerHTML='<div class="banner bad">⚠ 봇과 연결이 끊겼습니다. 봇이 꺼졌을 수 있으니 실행 창을 확인하세요.</div>'}}
-$('toggle').onclick=async()=>{const s=last.stopped;if(!s&&!confirm('모든 주문을 멈출까요?\n손절도 하지 않으며, 이미 접수된 주문은 취소되지 않습니다.'))return;if(s&&!confirm('봇이 다시 자동으로 주문하게 할까요?'))return;
+$('toggle').onclick=async()=>{const s=last.stopped;if(!s&&!confirm('모든 주문을 멈출까요?\n손절과 익절도 하지 않으며, 이미 접수된 주문은 취소되지 않습니다.'))return;if(s&&!confirm('봇이 다시 자동으로 주문하게 할까요?'))return;
   try{const r=await fetch(s?'/api/resume':'/api/stop',{method:'POST',headers:{'X-Bot':'1'}});if(!r.ok)throw 0}catch(e){alert('요청이 실패했습니다. 실행 창에서 Ctrl+C로 봇을 끄세요.')}load()};
-addEventListener('resize',()=>last&&last.symbols.forEach(s=>chart(s,last.limits)));
+addEventListener('resize',()=>last&&last.symbols.filter(s=>s.symbol==pick).forEach(s=>chart(s,last.limits)));
 (async function poll(){await load();setTimeout(poll,1000)})();
 </script></body></html>

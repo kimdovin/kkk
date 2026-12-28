@@ -95,7 +95,7 @@ class TossTest(unittest.TestCase):
 
 
 class RecoveryTest(unittest.TestCase):
-    CFG = Config(("SPY",), 2, 3, 20, 50, 5, 7, 0, 0)
+    CFG = Config(("SPY",), 2, 3, 20, 50, 5, 7, 15, 0, 0)
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

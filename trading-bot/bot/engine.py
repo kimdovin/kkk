@@ -3,7 +3,7 @@ import time
 import uuid
 
 from .broker import OrderRejected
-from .strategy import want_long
+from .strategy import strength
 
 
 KOREAN = {"buy": "매수", "sell": "매도"}
@@ -92,19 +92,23 @@ def step(cfg, state, broker, closes, day, stop_file, log=print, stamp=None):
         state.save()
         settle(state, broker, log)
 
-    signals = {s: want_long(closes.get(s, []), cfg.fast, cfg.slow) for s in prices}
-    # 매도를 먼저 처리한다. 신호가 None(데이터 부족)이면 손절만 적용한다.
+    power = {s: strength(closes.get(s, []), cfg.fast, cfg.slow) for s in prices}
+    signals = {s: None if v is None else v > 0 for s, v in power.items()}
+    # 매도를 먼저 처리한다. 신호가 None(데이터 부족)이면 하한선과 상한선만 적용한다.
     for s in list(pos):
         value = pos[s]["qty"] * prices[s]
         stop = value <= pos[s]["cost"] * (1 - cfg.stop_loss_pct / 100)
-        if stop or signals[s] is False:
-            if stop and s not in d["stopped"]:
+        take = value >= pos[s]["cost"] * (1 + cfg.take_profit_pct / 100)
+        if stop or take or signals[s] is False:
+            # 추세가 꺾였다 되살아날 때까지 다시 사지 않는다
+            if (stop or take) and s not in d["stopped"]:
                 d["stopped"].append(s)
-            order("sell", s, pos[s]["qty"], "손절" if stop else "매도 신호")
+            order("sell", s, pos[s]["qty"], "하한선 손절" if stop else "상한선 익절" if take else "매도 신호")
     d["stopped"] = [s for s in d["stopped"] if signals.get(s) is not False]
     state.save()
 
-    for s in cfg.symbols:
+    # 추세가 강한 종목부터 산다
+    for s in sorted(cfg.symbols, key=lambda s: -(power[s] or 0)):
         if s in pos or s in d["stopped"] or s in d["no_buy"] or signals[s] is not True:
             continue
         if pnl() - d["day_start"] <= -cfg.max_daily_loss_usd:
