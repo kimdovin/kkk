@@ -64,7 +64,7 @@ class EngineTest(unittest.TestCase):
 
     def test_lost_response_never_resubmits(self):
         class Lost(PaperBroker):
-            def buy(self, *a):
+            def submit(self, *a):
                 raise TimeoutError
         with self.assertRaises(TimeoutError):
             self.go(10, 10, UP, DOWN, broker=Lost({"A": 10, "B": 10}, CFG))

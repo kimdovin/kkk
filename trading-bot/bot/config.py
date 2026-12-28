@@ -19,6 +19,8 @@ class Config:
             raise ValueError("symbols: 중복 없이 1개 이상 필요합니다")
         if not 0 < self.fast < self.slow:
             raise ValueError("0 < fast < slow 여야 합니다")
+        if self.slow > 199:
+            raise ValueError("slow는 199 이하여야 합니다 (토스 일봉 조회 한도)")
         if not 0 < self.order_usd <= self.max_total_usd:
             raise ValueError("0 < order_usd <= max_total_usd 여야 합니다")
         if self.max_daily_loss_usd <= 0 or not 0 < self.stop_loss_pct < 100:
