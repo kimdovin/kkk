@@ -1,0 +1,11 @@
+{
+  "symbols": ["SPY"],
+  "fast": 20,
+  "slow": 60,
+  "order_usd": 20,
+  "max_total_usd": 50,
+  "max_daily_loss_usd": 5,
+  "stop_loss_pct": 7,
+  "fee_pct": 0.1,
+  "slippage_pct": 0.05
+}

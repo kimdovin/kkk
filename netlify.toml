@@ -3,3 +3,10 @@
 
 [functions]
   directory = "netlify/functions"
+
+# 자동매매 코드는 웹사이트로 공개하지 않는다
+[[redirects]]
+  from = "/trading-bot/*"
+  to = "/index.html"
+  status = 404
+  force = true
